@@ -1,9 +1,9 @@
 # Wrapper for BART (Bayesian Additive Regression Trees)
 
-Final Production Wrapper for BART (Tunable & Robust). Uses the
-[`mc.surv.bart`](https://rdrr.io/pkg/BART/man/surv.bart.html) function.
-Automatically reshapes the flat output vector into a survival matrix and
-interpolates the predictions to the requested new.times.
+Uses [`mc.surv.bart`](https://rdrr.io/pkg/BART/man/surv.bart.html).
+Predictions from saved fits evaluate each observation on the fitted BART
+time grid before selecting the requested times. Available on Unix-like
+systems only.
 
 ## Usage
 
@@ -55,15 +55,15 @@ surv.bart(
 
 - ntree:
 
-  Number of trees (default: 50).
+  Number of trees (default: 10).
 
 - ndpost:
 
-  Number of posterior draws (default: 1000).
+  Number of posterior draws (default: 30).
 
 - nskip:
 
-  Number of burn-in draws (default: 250).
+  Number of burn-in draws (default: 10).
 
 - ...:
 

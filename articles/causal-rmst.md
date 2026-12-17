@@ -54,6 +54,11 @@ evaluate the effect of the binary biomarker **`x4`** (1 = present, 0 =
 absent). Because `x4` is a biomarker, we will interpret the result as an
 **Adjusted Marginal Contrast**.
 
+For a quick teaching example, we sample 200 patients and use three
+cross-validation folds and a 50-tree forest when available. The
+numerical results describe this small example, not the full METABRIC
+analysis.
+
 ``` r
 
 library(SuperSurv)
@@ -61,6 +66,7 @@ set.seed(123)
 
 # Load built-in data
 data("metabric", package = "SuperSurv")
+metabric <- metabric[sample(seq_len(nrow(metabric)), 200), ]
 
 # Define predictors and time grid
 X <- metabric[, grep("^x", names(metabric))]
@@ -77,7 +83,8 @@ G-computation prediction phase.
 
 event_library <- c("surv.coxph", "surv.weibull")
 if (has_rfsrc) {
-  event_library <- c("surv.coxph", "surv.rfsrc")
+  rf_library <- create_grid("surv.rfsrc", list(ntree = 50))
+  event_library <- c("surv.coxph", rf_library)
 }
 
 fit <- SuperSurv(
@@ -88,7 +95,13 @@ fit <- SuperSurv(
   new.times = new.times,
   event.library = event_library,
   cens.library = c("surv.coxph"),
-  control = list(saveFitLibrary = TRUE) 
+  nFolds = 3,
+  verbose = FALSE,
+  control = list(
+    saveFitLibrary = TRUE,
+    event.t.grid = seq(0, max(metabric$duration[metabric$event == 1]), length.out = 30),
+    cens.t.grid = seq(0, max(metabric$duration[metabric$event == 0]), length.out = 30)
+  )
 )
 ```
 
@@ -113,12 +126,12 @@ results <- estimate_marginal_rmst(
   times = new.times, 
   tau = 100
 )
-#> Adjusted Delta RMST at tau = 100: -1.234 time units
+#> Adjusted Delta RMST at tau = 100: -0.431 time units
 
 
 
 print(results$ATE_RMST)
-#> [1] -1.233647
+#> [1] -0.4310046
 ```
 
 **Interpretation:** If the resulting $`\Delta`$RMST value is `-1.24`,
@@ -155,11 +168,11 @@ plot_marginal_rmst_curve(
   times = new.times, 
   tau_seq = tau_grid
 )
-#> Adjusted Delta RMST at tau = 20: -0.009 time units
-#> Adjusted Delta RMST at tau = 50: -0.194 time units
-#> Adjusted Delta RMST at tau = 80: -0.756 time units
-#> Adjusted Delta RMST at tau = 110: -1.525 time units
-#> Adjusted Delta RMST at tau = 140: -2.597 time units
+#> Adjusted Delta RMST at tau = 20: 0.021 time units
+#> Adjusted Delta RMST at tau = 50: -0.063 time units
+#> Adjusted Delta RMST at tau = 80: -0.192 time units
+#> Adjusted Delta RMST at tau = 110: -0.562 time units
+#> Adjusted Delta RMST at tau = 140: -0.949 time units
 ```
 
 ![](causal-rmst_files/figure-html/plot-curve-1.png)

@@ -13,6 +13,11 @@ finally include it in a Super Learner ensemble.
 
 ## 1. Prepare the Data
 
+This teaching example uses 200 sampled patients, 50 trees, and three
+cross-validation folds to keep it quick to run. These settings
+illustrate the workflow rather than provide a full-data performance
+comparison.
+
 ``` r
 
 library(SuperSurv)
@@ -20,6 +25,7 @@ library(survival)
 
 data("metabric", package = "SuperSurv")
 set.seed(123)
+metabric <- metabric[sample(seq_len(nrow(metabric)), 200), ]
 
 train_idx <- sample(1:nrow(metabric), 0.7 * nrow(metabric))
 train <- metabric[train_idx, ]
@@ -44,7 +50,8 @@ rf_standalone <- surv.rfsrc(
   time = train$duration,
   event = train$event,
   X = X_tr,
-  new.times = new.times 
+  new.times = new.times,
+  ntree = 50
 )
 
 # 2. Extract the fitted model object and prediction matrix
@@ -106,7 +113,8 @@ ensemble.
 
 ``` r
 
-my_library <- c("surv.coxph", "surv.weibull", "surv.rfsrc")
+rf_library <- create_grid("surv.rfsrc", list(ntree = 50))
+my_library <- c("surv.coxph", "surv.weibull", rf_library)
 
 fit_supersurv <- SuperSurv(
   time = train$duration,
@@ -116,7 +124,11 @@ fit_supersurv <- SuperSurv(
   new.times = new.times,
   event.library = my_library,
   cens.library = c("surv.coxph"), 
-  control = list(saveFitLibrary = TRUE),
+  control = list(
+    saveFitLibrary = TRUE,
+    event.t.grid = seq(0, max(train$duration[train$event == 1]), length.out = 30),
+    cens.t.grid = seq(0, max(train$duration[train$event == 0]), length.out = 30)
+  ),
   verbose = FALSE,
   nFolds = 3
 )

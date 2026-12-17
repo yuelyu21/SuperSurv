@@ -99,7 +99,7 @@ summary(fit_parametric)
 #> Evaluation times: 7 values from 50 to 200 
 #> Elapsed time (seconds):
 #> everything      train    predict 
-#>      2.817      2.687      0.125
+#>      2.804      2.727      0.072
 ```
 
 ### Interpretation

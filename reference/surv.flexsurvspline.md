@@ -1,7 +1,7 @@
 # Flexible Parametric Spline Survival Learner
 
 Fits a weighted Royston-Parmar flexible parametric survival model using
-[`flexsurv::flexsurvspline()`](http://chjackson.github.io/flexsurv-dev/reference/flexsurvspline.md).
+[`flexsurv::flexsurvspline()`](https://chjackson.github.io/flexsurv/reference/flexsurvspline.html).
 
 ## Usage
 
@@ -61,7 +61,7 @@ surv.flexsurvspline(
 - ...:
 
   Additional arguments passed to
-  [`flexsurv::flexsurvspline()`](http://chjackson.github.io/flexsurv-dev/reference/flexsurvspline.md).
+  [`flexsurv::flexsurvspline()`](https://chjackson.github.io/flexsurv/reference/flexsurvspline.html).
 
 ## Value
 

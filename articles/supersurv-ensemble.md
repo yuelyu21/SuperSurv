@@ -13,6 +13,11 @@ patients.
 We will use the built-in `metabric` dataset, extracting the covariates
 and performing a standard 80/20 train-test split.
 
+For a quick teaching example, we sample 200 patients and use three
+cross-validation folds and 20-point fitting grids. These settings
+illustrate both fitting objectives and the prediction workflow, rather
+than a full-data performance comparison.
+
 ``` r
 
 library(SuperSurv)
@@ -25,7 +30,7 @@ data("metabric", package = "SuperSurv")
 # The full-data comparison used in the manuscript is provided separately in the
 # replication materials.
 set.seed(42)
-example_idx <- sample(seq_len(nrow(metabric)), 400)
+example_idx <- sample(seq_len(nrow(metabric)), 200)
 metabric_example <- metabric[example_idx, ]
 n_total <- nrow(metabric_example)
 train_idx <- sample(1:n_total, 0.8 * n_total)
@@ -43,8 +48,8 @@ new.times <- c(50, 100, 150, 200)
 
 common_control <- list(
   saveFitLibrary = TRUE,
-  event.t.grid = seq(0, max(train$duration[train$event == 1]), length.out = 40),
-  cens.t.grid = seq(0, max(train$duration[train$event == 0]), length.out = 40)
+  event.t.grid = seq(0, max(train$duration[train$event == 1]), length.out = 20),
+  cens.t.grid = seq(0, max(train$duration[train$event == 0]), length.out = 20)
 )
 ```
 
@@ -172,11 +177,11 @@ fit_ls
 #>   Selection: ensemble 
 #>   Event learners: 3 
 #>   Censoring learners: 3 
-#>   Predictions: 80 observations x 4 times
+#>   Predictions: 40 observations x 4 times
 #>   Evaluation times: 4 values from 50 to 200 
 #>   Nonzero event weights:
-#> surv.weibull_screen.all   surv.coxph_screen.all   surv.rpart_screen.all 
-#>                  0.5387                  0.3600                  0.1013
+#> surv.coxph_screen.all surv.rpart_screen.all 
+#>                0.6132                0.3868
 
 summary(fit_ls)
 #> Summary of SuperSurv fit
@@ -190,25 +195,25 @@ summary(fit_ls)
 #> 
 #> Event ensemble:
 #>                  learner weight   risk status
-#>  surv.weibull_screen.all 0.5387 0.8656     ok
-#>    surv.coxph_screen.all 0.3600 0.8656     ok
-#>    surv.rpart_screen.all 0.1013 0.8981     ok
+#>    surv.coxph_screen.all 0.6132 3.6578     ok
+#>    surv.rpart_screen.all 0.3868 3.6663     ok
+#>  surv.weibull_screen.all 0.0000 3.6678     ok
 #> 
 #> Censoring ensemble:
 #>                  learner weight   risk status
-#>  surv.weibull_screen.all 0.6631 0.8174     ok
-#>    surv.coxph_screen.all 0.0947 0.8181     ok
-#>    surv.rpart_screen.all 0.2423 0.8303     ok
+#>    surv.coxph_screen.all 0.4881 0.5579     ok
+#>  surv.weibull_screen.all 0.2618 0.5673     ok
+#>    surv.rpart_screen.all 0.2501 0.5707     ok
 #> 
-#> Predictions: 80 observations x 4 times
+#> Predictions: 40 observations x 4 times
 #> Evaluation times: 4 values from 50 to 200 
 #> Elapsed time (seconds):
 #> everything      train    predict 
-#>      5.095      4.987      0.106
+#>      0.691      0.643      0.045
 
 event_weights(fit_ls)
 #>   surv.coxph_screen.all surv.weibull_screen.all   surv.rpart_screen.all 
-#>               0.3600037               0.5386712               0.1013251
+#>               0.6132128               0.0000000               0.3867872
 
 learner_names(fit_ls)
 #> [1] "surv.coxph_screen.all"   "surv.weibull_screen.all"
@@ -247,21 +252,21 @@ summary(fit_ls)
 #> 
 #> Event ensemble:
 #>                  learner weight   risk status
-#>  surv.weibull_screen.all 0.5387 0.8656     ok
-#>    surv.coxph_screen.all 0.3600 0.8656     ok
-#>    surv.rpart_screen.all 0.1013 0.8981     ok
+#>    surv.coxph_screen.all 0.6132 3.6578     ok
+#>    surv.rpart_screen.all 0.3868 3.6663     ok
+#>  surv.weibull_screen.all 0.0000 3.6678     ok
 #> 
 #> Censoring ensemble:
 #>                  learner weight   risk status
-#>  surv.weibull_screen.all 0.6631 0.8174     ok
-#>    surv.coxph_screen.all 0.0947 0.8181     ok
-#>    surv.rpart_screen.all 0.2423 0.8303     ok
+#>    surv.coxph_screen.all 0.4881 0.5579     ok
+#>  surv.weibull_screen.all 0.2618 0.5673     ok
+#>    surv.rpart_screen.all 0.2501 0.5707     ok
 #> 
-#> Predictions: 80 observations x 4 times
+#> Predictions: 40 observations x 4 times
 #> Evaluation times: 4 values from 50 to 200 
 #> Elapsed time (seconds):
 #> everything      train    predict 
-#>      5.095      4.987      0.106
+#>      0.691      0.643      0.045
 
 cat("\n--- NLOGLIK METALEARNER ---\n")
 #> 
@@ -278,21 +283,21 @@ summary(fit_nll)
 #> 
 #> Event ensemble:
 #>                  learner weight   risk status
-#>  surv.weibull_screen.all 0.6619 0.5515     ok
-#>    surv.coxph_screen.all 0.3358 0.5541     ok
-#>    surv.rpart_screen.all 0.0023 0.7276     ok
+#>    surv.coxph_screen.all      1 0.7015     ok
+#>  surv.weibull_screen.all      0 0.7286     ok
+#>    surv.rpart_screen.all      0 0.7899     ok
 #> 
 #> Censoring ensemble:
 #>                  learner weight   risk status
-#>  surv.weibull_screen.all 0.7401 0.8510     ok
-#>    surv.coxph_screen.all 0.0154 0.8519     ok
-#>    surv.rpart_screen.all 0.2445 0.8639     ok
+#>    surv.coxph_screen.all 0.5131 0.5741     ok
+#>  surv.weibull_screen.all 0.3991 0.5782     ok
+#>    surv.rpart_screen.all 0.0878 0.5954     ok
 #> 
-#> Predictions: 80 observations x 4 times
+#> Predictions: 40 observations x 4 times
 #> Evaluation times: 4 values from 50 to 200 
 #> Elapsed time (seconds):
 #> everything      train    predict 
-#>     76.463     76.367      0.095
+#>      0.634      0.578      0.055
 ```
 
 Then evaluate both fitted ensembles on the same held-out observations
@@ -321,8 +326,8 @@ objective_comparison <- rbind(
 )
 objective_comparison[, c("Fitting_Objective", "IBS", "IPCW_LogLoss", "Uno_C", "iAUC")]
 #>   Fitting_Objective       IBS IPCW_LogLoss     Uno_C      iAUC
-#> 1             Brier 0.2062459    0.5970542 0.6163364 0.6616964
-#> 2          Log-loss 0.2084490    0.6021272 0.6134644 0.6553774
+#> 1             Brier 0.2233944    0.6339592 0.5917061 0.6062454
+#> 2          Log-loss 0.1967823    0.5738174 0.6671108 0.7134136
 ```
 
 `event_weights(fit)` reports each learner’s contribution to the final
@@ -364,12 +369,12 @@ rownames(final_matrix) <- paste0("Patient_", 1:6)
 
 print(round(final_matrix, 4))
 #>           Time_50 Time_100 Time_150 Time_200
-#> Patient_1  0.6948   0.4158   0.2433   0.1430
-#> Patient_2  0.6807   0.3997   0.2340   0.1423
-#> Patient_3  0.7720   0.5369   0.3643   0.2414
-#> Patient_4  0.9617   0.9093   0.8558   0.8017
-#> Patient_5  0.8404   0.6558   0.5018   0.3769
-#> Patient_6  0.9619   0.9132   0.8668   0.8217
+#> Patient_1  0.8321   0.6422   0.5388   0.4367
+#> Patient_2  0.8450   0.6958   0.6267   0.5663
+#> Patient_3  0.8976   0.7698   0.6934   0.6117
+#> Patient_4  0.9023   0.7817   0.7096   0.6325
+#> Patient_5  0.8841   0.7423   0.6592   0.5723
+#> Patient_6  0.9017   0.7784   0.7043   0.6247
 ```
 
 ### Understanding the Output Matrix:

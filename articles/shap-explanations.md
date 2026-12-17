@@ -18,6 +18,12 @@ package.
 
 Let’s train a diverse Super Learner on our `metabric` dataset.
 
+For a quick demonstration, we use 200 sampled patients and five
+predictors, with a 50-tree forest when available. We explain four
+patients relative to a background sample of ten. These small settings
+illustrate the workflow rather than provide a full-cohort
+interpretation.
+
 ``` r
 
 library(SuperSurv)
@@ -25,20 +31,23 @@ library(survival)
 
 data("metabric", package = "SuperSurv")
 set.seed(42)
+metabric <- metabric[sample(seq_len(nrow(metabric)), 200), ]
 
 train_idx <- sample(1:nrow(metabric), 0.7 * nrow(metabric))
 train <- metabric[train_idx, ]
 test  <- metabric[-train_idx, ]
 
-X_tr <- train[, grep("^x", names(metabric))]
-X_te <- test[, grep("^x", names(metabric))]
+x_cols <- grep("^x", names(metabric))[1:5]
+X_tr <- train[, x_cols, drop = FALSE]
+X_te <- test[, x_cols, drop = FALSE]
 new.times <- seq(50, 200, by = 25)
-X_explain_subset <- X_te[1:10, ]
-X_background_subset <- X_tr[1:30, ]
+X_explain_subset <- X_te[1:4, , drop = FALSE]
+X_background_subset <- X_tr[1:10, , drop = FALSE]
 
 my_library <- c("surv.coxph", "surv.weibull")
 if (has_rfsrc) {
-  my_library <- c(my_library, "surv.rfsrc")
+  rf_library <- create_grid("surv.rfsrc", list(ntree = 50))
+  my_library <- c(my_library, rf_library)
 }
 
 fit_sl <- SuperSurv(
@@ -49,6 +58,11 @@ fit_sl <- SuperSurv(
   new.times = new.times,
   event.library = my_library,
   cens.library = c("surv.coxph"),
+  control = list(
+    saveFitLibrary = TRUE,
+    event.t.grid = seq(0, max(train$duration[train$event == 1]), length.out = 30),
+    cens.t.grid = seq(0, max(train$duration[train$event == 0]), length.out = 30)
+  ),
   verbose = FALSE,
   selection = "ensemble",
   nFolds = 3
@@ -136,7 +150,7 @@ generated directly from `SuperSurv` predictions.
 
 ``` r
 
-# Plot the survival trajectories for the first 50 test patients
+# Plot the survival trajectories for the four patients being explained.
 plot_survival_heatmap(fit_sl, newdata = X_explain_subset, times = new.times)
 ```
 

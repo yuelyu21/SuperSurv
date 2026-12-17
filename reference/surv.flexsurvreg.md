@@ -1,7 +1,7 @@
 # Flexible Parametric Distribution Survival Learner
 
 Fits a weighted parametric survival model using
-[`flexsurv::flexsurvreg()`](http://chjackson.github.io/flexsurv-dev/reference/flexsurvreg.md).
+[`flexsurv::flexsurvreg()`](https://chjackson.github.io/flexsurv/reference/flexsurvreg.html).
 Native survival probabilities are used without risk-score calibration.
 
 ## Usage
@@ -58,7 +58,7 @@ surv.flexsurvreg(
 - ...:
 
   Additional named arguments to
-  [`flexsurv::flexsurvreg()`](http://chjackson.github.io/flexsurv-dev/reference/flexsurvreg.md),
+  [`flexsurv::flexsurvreg()`](https://chjackson.github.io/flexsurv/reference/flexsurvreg.html),
   such as `inits`, `anc`, or optimizer `control`. Outcome, data, weight,
   truncation, and relative-survival arguments are managed or excluded by
   this adapter.
