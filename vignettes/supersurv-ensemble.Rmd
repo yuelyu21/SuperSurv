@@ -24,6 +24,11 @@ The core feature of the `SuperSurv` package is its ability to combine multiple b
 
 We will use the built-in `metabric` dataset, extracting the covariates and performing a standard 80/20 train-test split.
 
+For a quick teaching example, we sample 200 patients and use three
+cross-validation folds and 20-point fitting grids. These settings illustrate
+both fitting objectives and the prediction workflow, rather than a full-data
+performance comparison.
+
 ```{r setup, message=FALSE, warning=FALSE}
 library(SuperSurv)
 library(survival)
@@ -35,7 +40,7 @@ data("metabric", package = "SuperSurv")
 # The full-data comparison used in the manuscript is provided separately in the
 # replication materials.
 set.seed(42)
-example_idx <- sample(seq_len(nrow(metabric)), 400)
+example_idx <- sample(seq_len(nrow(metabric)), 200)
 metabric_example <- metabric[example_idx, ]
 n_total <- nrow(metabric_example)
 train_idx <- sample(1:n_total, 0.8 * n_total)
@@ -53,8 +58,8 @@ new.times <- c(50, 100, 150, 200)
 
 common_control <- list(
   saveFitLibrary = TRUE,
-  event.t.grid = seq(0, max(train$duration[train$event == 1]), length.out = 40),
-  cens.t.grid = seq(0, max(train$duration[train$event == 0]), length.out = 40)
+  event.t.grid = seq(0, max(train$duration[train$event == 1]), length.out = 20),
+  cens.t.grid = seq(0, max(train$duration[train$event == 0]), length.out = 20)
 )
 ```
 

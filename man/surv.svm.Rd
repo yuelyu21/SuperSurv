@@ -54,9 +54,9 @@ evaluated at the specified \code{new.times} grid.
 }
 }
 \description{
-Final Production Wrapper for SVM (Tunable & Robust).
-Estimates a survival SVM and calibrates the raw utility scores into
-survival probabilities using a univariate Cox proportional hazards model.
+Fits a Cox model to the training utility scores and retains its full
+baseline for prediction at new times. Refit models trained before
+SuperSurv 0.1.10, including ensembles that used this learner.
 }
 \examples{
 if (requireNamespace("survivalsvm", quietly = TRUE) &&

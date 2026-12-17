@@ -44,12 +44,17 @@ How you interpret this $\Delta \text{RMST}$ depends entirely on the nature of yo
 
 Let's demonstrate this using the built-in `metabric` dataset. We will evaluate the effect of the binary biomarker **`x4`** (1 = present, 0 = absent). Because `x4` is a biomarker, we will interpret the result as an **Adjusted Marginal Contrast**.
 
+For a quick teaching example, we sample 200 patients and use three
+cross-validation folds and a 50-tree forest when available. The numerical
+results describe this small example, not the full METABRIC analysis.
+
 ```{r setup, message=FALSE, warning=FALSE}
 library(SuperSurv)
 set.seed(123)
 
 # Load built-in data
 data("metabric", package = "SuperSurv")
+metabric <- metabric[sample(seq_len(nrow(metabric)), 200), ]
 
 # Define predictors and time grid
 X <- metabric[, grep("^x", names(metabric))]
@@ -62,7 +67,8 @@ First, train the ensemble. We must set `control = list(saveFitLibrary = TRUE)` s
 ```{r train-model}
 event_library <- c("surv.coxph", "surv.weibull")
 if (has_rfsrc) {
-  event_library <- c("surv.coxph", "surv.rfsrc")
+  rf_library <- create_grid("surv.rfsrc", list(ntree = 50))
+  event_library <- c("surv.coxph", rf_library)
 }
 
 fit <- SuperSurv(
@@ -73,7 +79,13 @@ fit <- SuperSurv(
   new.times = new.times,
   event.library = event_library,
   cens.library = c("surv.coxph"),
-  control = list(saveFitLibrary = TRUE) 
+  nFolds = 3,
+  verbose = FALSE,
+  control = list(
+    saveFitLibrary = TRUE,
+    event.t.grid = seq(0, max(metabric$duration[metabric$event == 1]), length.out = 30),
+    cens.t.grid = seq(0, max(metabric$duration[metabric$event == 0]), length.out = 30)
+  )
 )
 ```
 

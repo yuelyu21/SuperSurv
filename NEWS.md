@@ -1,3 +1,27 @@
+# SuperSurv 0.1.10
+
+Changes since the previous CRAN release, 0.1.9.
+
+## Backward-Compatibility Summary
+
+* Refit models and ensembles that used `surv.xgboost` or `surv.svm` in
+  either library. Older saved fits of these learners cannot be used for new
+  predictions. Installing the update does not change stored predictions,
+  ensemble weights or analyses based on them.
+* XGBoost Cox calibration now uses log-risk margins instead of treating
+  hazard ratios as log risks. Survival SVM uses the same reference for
+  the Cox baseline and scores, and retains the full baseline for new times.
+* `surv.rfsrc` and `surv.ranger` now return survival 1 before the first
+  native time. Refit ensembles using these learners if the fitting grid
+  included such times (including time zero), as weights may change.
+* Saved BART models now predict on the training time grid before extracting
+  survival probabilities at the requested times.
+
+## Citation
+
+* `citation("SuperSurv")` now includes the software DOI and reports the
+  installed package version alongside the separate preprint citation.
+
 # SuperSurv 0.1.9
 
 Changes since the previous CRAN release, 0.1.7.

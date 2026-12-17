@@ -72,8 +72,9 @@ evaluated at the specified \code{new.times} grid.
 }
 }
 \description{
-Estimates a Cox proportional hazards model via XGBoost.
-Incorporates safe Breslow hazard calculation and matrix alignment to prevent C++ crashes.
+Calibrates the raw log-risk margins of a Cox XGBoost model on the
+training data. Refit models trained before SuperSurv 0.1.10, including
+ensembles that used this learner.
 }
 \examples{
 if (interactive() && requireNamespace("xgboost", quietly = TRUE)) {

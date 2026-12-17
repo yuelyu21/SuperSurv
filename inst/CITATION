@@ -16,8 +16,9 @@ bibentry(
 
 bibentry(
   bibtype = "Manual",
-  title = "SuperSurv: Machine Learning Ensemble Framework for Survival Analysis",
+  title = paste0("SuperSurv: ", meta$Title),
   author = person("Yue", "Lyu"),
   year = "2026",
-  note = "R package version 0.1.1"
+  note = paste("R package version", meta$Version),
+  doi = "10.32614/CRAN.package.SuperSurv"
 )

@@ -1,3 +1,14 @@
+# Native curves are right-continuous, with no drop before the first time.
+.survival_on_grid <- function(curves, times, new.times, n, learner) {
+  if (length(curves) != n * length(times)) {
+    stop("Unexpected survival curve dimensions from ", learner, ".", call. = FALSE)
+  }
+  curves <- matrix(curves, nrow = n, ncol = length(times))
+  index <- findInterval(new.times, times)
+  out <- cbind(1, curves)[, index + 1L, drop = FALSE]
+  .finalize_wrapper_survival(out, n, new.times, learner)
+}
+
 #' Wrapper function for Random Survival Forests (RFSRC)
 #'
 #' Final Production Wrapper for RFSRC (Tunable & Robust).
@@ -82,28 +93,8 @@ surv.rfsrc <- function(time, event, X, newdata = NULL, new.times, obsWeights = N
   # 4. Fit Model
   fit.rfsrc <- do.call(randomForestSRC::rfsrc, args_list)
 
-  # 5. Predict on newdata (Training Grid)
-  survs <- predict(fit.rfsrc, newdata = newdata_df, importance = "none")$survival
-  train_times <- fit.rfsrc$time.interest
-
-  # 6. Interpolate to new.times
-  # Uses constant interpolation for step-function survival curves
-  pred <- t(apply(survs, 1, function(y) {
-    stats::approx(train_times, y, xout = new.times, method = "constant", rule = 2, ties = mean)$y
-  }))
-
-  pred <- matrix(pred, nrow = nrow(newdata_df), ncol = length(new.times))
-
-  # 7. Safety: Monotonicity and Clamping
-  pred[pred < 0] <- 0
-  pred[pred > 1] <- 1
-  if (ncol(pred) > 1) {
-    # Ensure survival curve never goes up
-    pred <- t(apply(pred, 1, cummin))
-  }
-
-  fit <- list(object = fit.rfsrc)
-  class(fit) <- c("surv.rfsrc")
+  fit <- structure(list(object = fit.rfsrc), class = "surv.rfsrc")
+  pred <- predict.surv.rfsrc(fit, newdata_df, new.times)
   list(pred = pred, fit = fit)
 }
 
@@ -144,32 +135,11 @@ surv.rfsrc <- function(time, event, X, newdata = NULL, new.times, obsWeights = N
 #' }
 #' @noRd
 #' @export
-# 1. Change the argument here to 'newdata'
 predict.surv.rfsrc <- function(object, newdata, new.times, ...) {
-
-
   fit <- object$object
-
-  # 3. Predict on native time grid (ensure you use newdata here!)
-  survs <- predict(fit, newdata = as.data.frame(newdata), importance = "none")$survival
-  train_times <- fit$time.interest
-
-  # 4. Vectorized interpolation to new.times
-  pred <- t(apply(survs, 1, function(y) {
-    stats::approx(train_times, y, xout = new.times, method = "constant", rule = 2, ties = mean)$y
-  }))
-
-  # 5. Safety Check: Dimensions
-  pred <- matrix(pred, nrow = nrow(newdata), ncol = length(new.times))
-
-  # 6. Safety Check: Clamp and Monotonicity
-  pred[pred < 0] <- 0
-  pred[pred > 1] <- 1
-  if (ncol(pred) > 1) {
-    pred <- t(apply(pred, 1, cummin))
-  }
-
-  return(pred)
+  native <- predict(fit, newdata = as.data.frame(newdata), importance = "none")
+  .survival_on_grid(native$survival, fit$time.interest, new.times,
+                    nrow(newdata), "surv.rfsrc")
 }
 
 
@@ -181,8 +151,9 @@ predict.surv.rfsrc <- function(object, newdata, new.times, ...) {
 
 #' Wrapper for XGBoost (Robust CV-Tuned + Safe Prediction)
 #'
-#' Estimates a Cox proportional hazards model via XGBoost.
-#' Incorporates safe Breslow hazard calculation and matrix alignment to prevent C++ crashes.
+#' Calibrates the raw log-risk margins of a Cox XGBoost model on the
+#' training data. Refit models trained before SuperSurv 0.1.10, including
+#' ensembles that used this learner.
 #'
 #' @param time Observed follow-up time.
 #' @param event Observed event indicator.
@@ -274,7 +245,7 @@ surv.xgboost <- function(time, event, X, newdata = NULL,  new.times, obsWeights,
   dtrain <- xgboost::xgb.DMatrix(data = X_mat, label = y_xgb, weight = obsWeights)
 
   # 3. Fit XGBoost
-  fit <- xgboost::xgb.train(
+  args <- list(
     params = list(
       objective = "survival:cox",
       eval_metric = "cox-nloglik",
@@ -286,35 +257,36 @@ surv.xgboost <- function(time, event, X, newdata = NULL,  new.times, obsWeights,
     ),
     data = dtrain,
     nrounds = nrounds,
-    watchlist = list(train = dtrain),
     early_stopping_rounds = early_stopping_rounds,
-    verbose = 0,
-    ...
+    verbose = 0
   )
+  # xgboost 3.x renamed the evaluation list.
+  eval_arg <- if ("evals" %in% names(formals(xgboost::xgb.train))) "evals" else "watchlist"
+  args[[eval_arg]] <- list(train = dtrain)
+  dots <- list(...)
+  if (!is.null(dots$nthread)) {
+    args$params$nthread <- dots$nthread
+    dots$nthread <- NULL
+  }
+  fit <- do.call(xgboost::xgb.train, c(args, dots))
 
-  # 4. Calibrate the complete event-time baseline representation.
-  lp_train <- predict(fit, newdata = X_mat)
+  # Default Cox predictions are hazard ratios, not log risks.
+  lp_train <- as.numeric(predict(fit, newdata = X_mat, outputmargin = TRUE))
   calibration <- .fit_risk_score_calibration(
     time, event, lp_train, obsWeights, ties
   )
 
-  # 5. Predict on new data.
-  lp_new <- predict(fit, newdata = newdata_mat)
-  pred <- .predict_risk_score_survival(
-    calibration, lp_new, new.times, survival_transform
-  )
-
   fit_obj <- list(
-    object  = fit,
+    object = fit,
     calibration = calibration,
+    score_scale = "log_risk",
     basehaz = calibration$cumulative.hazard,
     times = calibration$event.times,
     survival_transform = survival_transform,
     stats = list(mean = calibration$center, features = colnames(X_mat))
   )
-  class(fit_obj) <- c("surv.xgboost")
-
-
+  class(fit_obj) <- "surv.xgboost"
+  pred <- .xgboost_survival(fit_obj, newdata_mat, new.times)
   list(pred = pred, fit = fit_obj)
 }
 
@@ -362,13 +334,10 @@ surv.xgboost <- function(time, event, X, newdata = NULL,  new.times, obsWeights,
 #' @noRd
 #' @export
 predict.surv.xgboost <- function(object, newdata, new.times, ...) {
-  expected_cols <- object$stats$features
-  if (is.null(expected_cols)) {
-    expected_cols <- object$object$feature_names
+  if (!identical(object$score_scale, "log_risk")) {
+    stop("This saved XGBoost fit predates the log-risk correction. Refit the model or ensemble with SuperSurv 0.1.10 or later.", call. = FALSE)
   }
-  if (is.null(expected_cols)) stop("Cannot determine expected feature names for xgboost model.")
-
-
+  expected_cols <- object$stats$features
   newdata_mat <- stats::model.matrix(~ . - 1, data = as.data.frame(newdata))
 
   missing_cols <- setdiff(expected_cols, colnames(newdata_mat))
@@ -379,20 +348,14 @@ predict.surv.xgboost <- function(object, newdata, new.times, ...) {
   }
   newdata_mat <- newdata_mat[, expected_cols, drop = FALSE]
 
-  lp_new <- predict(object$object, newdata = newdata_mat)
-  if (!is.null(object$calibration)) {
-    transform <- object$survival_transform
-    if (is.null(transform)) transform <- "exponential"
-    return(.predict_risk_score_survival(
-      object$calibration, lp_new, new.times, transform
-    ))
-  }
+  .xgboost_survival(object, newdata_mat, new.times)
+}
 
-  bh <- .step_curve_at(object$times, object$basehaz, new.times, initial = 0)
-  centered <- pmin(lp_new - object$stats$mean, 700)
-  pred <- outer(centered, bh, function(lp, hazard) exp(-exp(lp) * hazard))
-  matrix(pmin(pmax(pred, 0), 1), nrow = nrow(newdata),
-         ncol = length(new.times))
+.xgboost_survival <- function(object, newdata_mat, new.times) {
+  lp <- predict(object$object, newdata = newdata_mat, outputmargin = TRUE)
+  .predict_risk_score_survival(
+    object$calibration, as.numeric(lp), new.times, object$survival_transform
+  )
 }
 
 
@@ -403,14 +366,14 @@ predict.surv.xgboost <- function(object, newdata, new.times, ...) {
 
 ############################################################
 ## Survival SVM — Wrapper
-## Pattern: Utility Score -> Negate -> Cox Offset -> Survival
+## Pattern: Utility score -> Negate -> Cox calibration -> Survival
 ############################################################
 
 #' Wrapper for Survival Support Vector Machine (survivalsvm)
 #'
-#' Final Production Wrapper for SVM (Tunable & Robust).
-#' Estimates a survival SVM and calibrates the raw utility scores into
-#' survival probabilities using a univariate Cox proportional hazards model.
+#' Fits a Cox model to the training utility scores and retains its full
+#' baseline for prediction at new times. Refit models trained before
+#' SuperSurv 0.1.10, including ensembles that used this learner.
 #'
 #' @param time Observed follow-up time.
 #' @param event Observed event indicator.
@@ -490,42 +453,17 @@ surv.svm <- function(time, event, X, newdata, new.times, obsWeights, id,
     weights = obsWeights
   )
 
-  # 5. Extract Baseline Hazard from Calibrator
-  bh_df <- survival::basehaz(calib_fit, centered = FALSE)
-  bh <- stats::approx(
-    bh_df$time, bh_df$hazard, xout = new.times,
-    method = "constant", f = 0, rule = 2, ties = mean
-  )$y
-  bh <- cummax(replace(bh, is.na(bh), 0))
-
-  # 6. Predict and Calibrate on New Data
-  p_te <- predict(fit, newdata = newdata)
-  lp_new_raw <- -1 * as.numeric(p_te$predicted)
-
-  # Use R's native predict.coxph to get perfectly centered linear predictors
-  lp_new_calibrated <- predict(
-    calib_fit,
-    newdata = data.frame(score = lp_new_raw),
-    type = "lp"
-  )
-
-  lp_new_calibrated <- pmin(lp_new_calibrated, 700)
-
-  # 7. Convert to Survival Probabilities
-  pred <- outer(lp_new_calibrated, bh, function(lp, h) exp(-exp(lp) * h))
-  pred <- matrix(as.vector(pred), nrow = nrow(newdata), ncol = length(new.times))
-
-  # Safety Clamp
-  pred[pred < 0] <- 0; pred[pred > 1] <- 1
-
+  # Match the baseline to the centered linear predictors used at prediction.
+  baseline <- survival::basehaz(calib_fit, centered = TRUE)
   fit_obj <- list(
     object = fit,
     calibrator = calib_fit,
-    basehaz = bh,
-    times = new.times
+    centered = TRUE,
+    basehaz = baseline$hazard,
+    times = baseline$time
   )
-  class(fit_obj) <- c("surv.svm")
-
+  class(fit_obj) <- "surv.svm"
+  pred <- predict.surv.svm(fit_obj, newdata, new.times)
   list(pred = pred, fit = fit_obj)
 }
 
@@ -566,29 +504,14 @@ surv.svm <- function(time, event, X, newdata, new.times, obsWeights, id,
 #' @export
 predict.surv.svm <- function(object, newdata, new.times, ...) {
 
-  # 1. Faster/Safer Interpolation using stepfun
-  bh_fun <- stats::stepfun(object$times, c(0, object$basehaz), right = FALSE)
-  bh <- bh_fun(new.times)
-
-  # 2. Get Raw Predictions from SVM
-  p_te <- predict(object$object, newdata = newdata)
-  lp_new_raw <- -1 * as.numeric(p_te$predicted)
-
-  # 3. Apply Calibration using the saved Cox model
-  lp_new_calibrated <- predict(
-    object$calibrator,
-    newdata = data.frame(score = lp_new_raw),
-    type = "lp"
-  )
-
-  # 4. Convert to Survival Probabilities S(t)
-  pred <- outer(lp_new_calibrated, bh, function(lp, h) exp(-exp(lp) * h))
-  pred <- matrix(as.vector(pred), nrow = nrow(newdata), ncol = length(new.times))
-
-  # 5. Safety Clamp
-  pred[pred < 0] <- 0; pred[pred > 1] <- 1
-
-  return(pred)
+  if (!isTRUE(object$centered)) {
+    stop("This saved SVM fit predates the calibration correction. Refit the model or ensemble with SuperSurv 0.1.10 or later.", call. = FALSE)
+  }
+  bh <- .step_curve_at(object$times, object$basehaz, new.times, initial = 0)
+  scores <- -as.numeric(predict(object$object, newdata = newdata)$predicted)
+  lp <- predict(object$calibrator, newdata = data.frame(score = scores),
+                type = "lp", reference = "sample")
+  exp(-outer(exp(pmin(as.numeric(lp), 700)), bh))
 }
 
 
@@ -1043,28 +966,8 @@ surv.ranger <- function(time, event, X, newdata, new.times, obsWeights, id,
   # 3. Fit Model
   fit <- do.call(ranger::ranger, args_list)
 
-  # 4. Predict on newdata (Training Grid)
-  p_obj <- predict(fit, data = as.data.frame(newdata))
-  train_times <- p_obj$unique.death.times
-  surv_probs <- matrix(p_obj$survival, nrow = nrow(newdata),
-                       ncol = length(train_times))
-
-  # 5. Vectorized Interpolation to new.times
-  pred <- t(apply(surv_probs, 1, function(y) {
-    stats::approx(x = train_times, y = y, xout = new.times, method = "constant", rule = 2, ties = mean)$y
-  }))
-
-  # 6. Safety Clamp and Monotonicity
-  pred <- matrix(pred, nrow = nrow(newdata), ncol = length(new.times))
-  pred[pred < 0] <- 0
-  pred[pred > 1] <- 1
-  if (ncol(pred) > 1) {
-    pred <- t(apply(pred, 1, cummin))
-  }
-
-  fit_obj <- list(object = fit, times = new.times)
-  class(fit_obj) <- c("surv.ranger")
-
+  fit_obj <- structure(list(object = fit, times = new.times), class = "surv.ranger")
+  pred <- predict.surv.ranger(fit_obj, newdata, new.times)
   list(pred = pred, fit = fit_obj)
 }
 
@@ -1110,28 +1013,9 @@ surv.ranger <- function(time, event, X, newdata, new.times, obsWeights, id,
 #' @export
 predict.surv.ranger <- function(object, newdata, new.times, ...) {
 
-  # 1. Predict using saved model
-  p_obj <- predict(object$object, data = as.data.frame(newdata))
-  train_times <- p_obj$unique.death.times
-  surv_probs <- matrix(p_obj$survival, nrow = nrow(newdata),
-                       ncol = length(train_times))
-
-  # 2. Vectorized Interpolation
-  pred <- t(apply(surv_probs, 1, function(y) {
-    stats::approx(x = train_times, y = y, xout = new.times, method = "constant", rule = 2, ties = mean)$y
-  }))
-
-  # 3. Dimensions Safety Check
-  pred <- matrix(pred, nrow = nrow(newdata), ncol = length(new.times))
-
-  # 4. Safety Clamp and Monotonicity
-  pred[pred < 0] <- 0
-  pred[pred > 1] <- 1
-  if (ncol(pred) > 1) {
-    pred <- t(apply(pred, 1, cummin))
-  }
-
-  return(pred)
+  native <- predict(object$object, data = as.data.frame(newdata))
+  .survival_on_grid(native$survival, native$unique.death.times, new.times,
+                    nrow(newdata), "surv.ranger")
 }
 
 
@@ -2584,10 +2468,9 @@ predict.surv.coxboost <- function(object, newdata, new.times, ...) {
 
 #' Wrapper for BART (Bayesian Additive Regression Trees)
 #'
-#' Final Production Wrapper for BART (Tunable & Robust).
-#' Uses the \code{\link[BART]{mc.surv.bart}} function.
-#' Automatically reshapes the flat output vector into a survival matrix
-#' and interpolates the predictions to the requested new.times.
+#' Uses \code{\link[BART]{mc.surv.bart}}. Predictions from saved fits
+#' evaluate each observation on the fitted BART time grid before selecting
+#' the requested times. Available on Unix-like systems only.
 #'
 #' @param time Observed follow-up time.
 #' @param event Observed event indicator.
@@ -2596,9 +2479,9 @@ predict.surv.coxboost <- function(object, newdata, new.times, ...) {
 #' @param new.times Times at which to obtain predicted survivals.
 #' @param obsWeights Observation weights (Note: BART does not natively support weights).
 #' @param id Optional cluster/individual ID indicator.
-#' @param ntree Number of trees (default: 50).
-#' @param ndpost Number of posterior draws (default: 1000).
-#' @param nskip Number of burn-in draws (default: 250).
+#' @param ntree Number of trees (default: 10).
+#' @param ndpost Number of posterior draws (default: 30).
+#' @param nskip Number of burn-in draws (default: 10).
 #' @param ... Additional arguments passed to \code{\link[BART]{mc.surv.bart}}.
 #' @return A list containing:
 #' \itemize{
@@ -2677,40 +2560,9 @@ surv.bart <- function(time, event, X, newdata = NULL, new.times, obsWeights = NU
     ...
   )
 
-  # 4) Extract BART-native time grid
   unique_times <- fit$times
-  unique_times <- sort(unique_times)
-  unique_times <- unique_times[unique_times > 0]
-
-  n_new <- nrow(newdata_mat)
-  n_t   <- length(unique_times)
-
-  # 5) Reshape survival output robustly
-  surv_vec <- fit$surv.test.mean
-  if (length(surv_vec) != n_new * n_t) {
-    stop(
-      "BART returned an unexpected prediction length: ",
-      length(surv_vec), " (expected ", n_new * n_t, ")."
-    )
-  }
-
-  surv_raw <- matrix(surv_vec, nrow = n_new, ncol = n_t, byrow = TRUE)
-
-  # 6) Interpolate to requested new.times (step-function style)
-  #    yleft=1 ensures S(t)=1 before first event time.
-  pred <- t(apply(surv_raw, 1, function(y) {
-    stats::approx(
-      x = unique_times, y = y, xout = new.times,
-      method = "constant", f = 0, rule = 2, ties = mean,
-      yleft = 1
-    )$y
-  }))
-
-  # 7) Safety clamps + monotonicity
-  pred <- matrix(pred, nrow = n_new, ncol = length(new.times))
-  pred[pred < 0] <- 0
-  pred[pred > 1] <- 1
-  if (ncol(pred) > 1) pred <- t(apply(pred, 1, cummin))
+  n_t <- length(unique_times)
+  pred <- .bart_survival(fit$surv.test.mean, unique_times, new.times, nrow(newdata_mat))
 
   fit_obj <- list(
     object = fit,
@@ -2727,7 +2579,7 @@ surv.bart <- function(time, event, X, newdata = NULL, new.times, obsWeights = NU
 #' Prediction function for BART
 #'
 #' Obtains predicted survivals from a fitted \code{surv.bart} object.
-#' Manually expands the time grid to bypass the 10-column expectation.
+#' Evaluates the fitted model on its native person-time grid.
 #'
 #' @param object Fitted \code{surv.bart} object.
 #' @param newdata New covariate data.frame to predict on.
@@ -2778,66 +2630,23 @@ predict.surv.bart <- function(object, newdata, new.times, ...) {
   }
   newdata_mat <- newdata_mat[, expected_cols, drop = FALSE]
 
-  # 2) Predict survival on the BART-native time grid
-  #    (This is the least fragile approach; avoid manual "(t, X)" expansion.)
-  p_obj <- tryCatch(
-    {
-      # Many BART objects support x.test style
-      predict(object$object, x.test = newdata_mat)
-    },
-    error = function(e) NULL
-  )
+  # predict.survbart expects one row per person and fitted time, time first.
+  n <- nrow(newdata_mat)
+  times <- object$times
+  rows <- rep(seq_len(n), each = length(times))
+  design <- cbind(t = rep(times, n), newdata_mat[rows, , drop = FALSE])
+  keep <- object$object$rm.const
+  if (length(keep)) design <- design[, keep, drop = FALSE]
+  native <- predict(object$object, newdata = design, mc.cores = 1L)
+  .bart_survival(native$surv.test.mean, times, new.times, n)
+}
 
-  if (is.null(p_obj)) {
-    stop(
-      "BART survival predictions on new data are not supported for this fitted object. ",
-      "In SuperSurv, the BART wrapper is intended primarily for CV-time predictions ",
-      "(via x.test during model fitting). If you need out-of-sample predictions, ",
-      "consider using other learners or refitting BART with x.test=newdata inside the wrapper."
-    )
+.bart_survival <- function(values, times, new.times, n) {
+  if (length(values) != n * length(times)) {
+    stop("Unexpected number of BART survival predictions.", call. = FALSE)
   }
-
-  # 3) Extract time grid + survival
-  # Try common fields (these vary by version)
-  if (!is.null(p_obj$times)) {
-    bart_times <- p_obj$times
-  } else if (!is.null(object$times)) {
-    bart_times <- object$times
-  } else {
-    stop("Cannot find BART prediction time grid.")
-  }
-
-  # Survival output candidates
-  surv_raw <- NULL
-  if (!is.null(p_obj$surv.test.mean)) {
-    # common
-    surv_raw <- p_obj$surv.test.mean
-  } else if (!is.null(p_obj$surv.mean)) {
-    surv_raw <- p_obj$surv.mean
-  } else if (!is.null(p_obj$surv)) {
-    surv_raw <- p_obj$surv
-  }
-
-  if (is.null(surv_raw)) stop("Cannot find survival predictions in BART predict output.")
-
-  # Ensure matrix shape: n_new x n_time
-  n_new <- nrow(newdata_mat)
-  n_t   <- length(bart_times)
-  if (is.null(dim(surv_raw))) {
-    surv_raw <- matrix(surv_raw, nrow = n_new, ncol = n_t, byrow = TRUE)
-  }
-
-  # 4) Interpolate to requested new.times (step function, survival monotone)
-  pred <- t(apply(surv_raw, 1, function(y) {
-    stats::stepfun(bart_times, c(1, y), right = FALSE)(new.times)
-  }))
-
-  pred <- matrix(pred, nrow = n_new, ncol = length(new.times))
-  pred[pred < 0] <- 0
-  pred[pred > 1] <- 1
-  if (ncol(pred) > 1) pred <- t(apply(pred, 1, cummin))
-
-  pred
+  curves <- matrix(values, nrow = n, byrow = TRUE)
+  .survival_on_grid(curves, times, new.times, n, "surv.bart")
 }
 
 
