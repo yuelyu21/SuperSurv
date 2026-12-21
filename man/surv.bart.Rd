@@ -33,11 +33,11 @@ surv.bart(
 
 \item{id}{Optional cluster/individual ID indicator.}
 
-\item{ntree}{Number of trees (default: 50).}
+\item{ntree}{Number of trees (default: 10).}
 
-\item{ndpost}{Number of posterior draws (default: 1000).}
+\item{ndpost}{Number of posterior draws (default: 30).}
 
-\item{nskip}{Number of burn-in draws (default: 250).}
+\item{nskip}{Number of burn-in draws (default: 10).}
 
 \item{...}{Additional arguments passed to \code{\link[BART]{mc.surv.bart}}.}
 }
@@ -51,10 +51,9 @@ evaluated at the specified \code{new.times} grid.
 }
 }
 \description{
-Final Production Wrapper for BART (Tunable & Robust).
-Uses the \code{\link[BART]{mc.surv.bart}} function.
-Automatically reshapes the flat output vector into a survival matrix
-and interpolates the predictions to the requested new.times.
+Uses \code{\link[BART]{mc.surv.bart}}. Predictions from saved fits
+evaluate each observation on the fitted BART time grid before selecting
+the requested times. Available on Unix-like systems only.
 }
 \examples{
 \dontrun{
