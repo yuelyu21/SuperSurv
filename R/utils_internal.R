@@ -488,11 +488,11 @@
   if (!stratifyCV) {
     if (shuffle) {
       if (is.null(id)) {
-        validRows <- split(sample(1:N), rep(1:V, length = N))
+        validRows <- split(sample(1:N), rep(1:V, length.out = N))
       }
       else {
         n.id <- length(unique(id))
-        id.split <- split(sample(1:n.id), rep(1:V, length = n.id))
+        id.split <- split(sample(1:n.id), rep(1:V, length.out = n.id))
         validRows <- vector("list", V)
         for (v in seq(V)) {
           validRows[[v]] <- which(id %in% unique(id)[id.split[[v]]])
@@ -501,11 +501,11 @@
     }
     else {
       if (is.null(id)) {
-        validRows <- split(1:N, rep(1:V, length = N))
+        validRows <- split(1:N, rep(1:V, length.out = N))
       }
       else {
         n.id <- length(unique(id))
-        id.split <- split(1:n.id, rep(1:V, length = n.id))
+        id.split <- split(1:n.id, rep(1:V, length.out = n.id))
         validRows <- vector("list", V)
         for (v in seq(V)) {
           validRows[[v]] <- which(id %in% unique(id)[id.split[[v]]])
@@ -521,8 +521,8 @@
       if (is.null(id)) {
         event.0 <- which(event == 0)
         event.1 <- which(event == 1)
-        rows.0 <- split(sample(event.0), rep(1:V, length = length(event.0)))
-        rows.1 <- split(sample(event.1), rep(1:V, length = length(event.1)))
+        rows.0 <- split(sample(event.0), rep(1:V, length.out = length(event.0)))
+        rows.1 <- split(sample(event.1), rep(1:V, length.out = length(event.1)))
         validRows <- vector("list", length = V)
         names(validRows) <- paste(seq(V))
         for (vv in seq(V)) {
