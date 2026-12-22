@@ -82,7 +82,7 @@ reference_fit <- reference_two_learner_fit(
   equivalence_predictions, equivalence_outcome, equivalence_weights,
   tol = 1e-8, maxit = 10000L
 )
-optimized_fit <- getFromNamespace(".simplex_least_squares", "SuperSurv")(
+optimized_fit <- getFromNamespace(".simplex_least_squares_legacy", "SuperSurv")(
   equivalence_predictions, equivalence_outcome, equivalence_weights,
   tol = 1e-8, maxit = 10000L
 )
@@ -100,7 +100,7 @@ reference_boundary_fit <- reference_two_learner_fit(
   tol = 1e-8, maxit = 10000L
 )
 optimized_boundary_fit <- getFromNamespace(
-  ".simplex_least_squares", "SuperSurv"
+  ".simplex_least_squares_legacy", "SuperSurv"
 )(
   boundary_predictions, boundary_outcome, rep(1, 40),
   tol = 1e-8, maxit = 10000L

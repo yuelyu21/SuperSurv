@@ -488,11 +488,11 @@
   if (!stratifyCV) {
     if (shuffle) {
       if (is.null(id)) {
-        validRows <- split(sample(1:N), rep(1:V, length = N))
+        validRows <- split(sample(1:N), rep(1:V, length.out = N))
       }
       else {
         n.id <- length(unique(id))
-        id.split <- split(sample(1:n.id), rep(1:V, length = n.id))
+        id.split <- split(sample(1:n.id), rep(1:V, length.out = n.id))
         validRows <- vector("list", V)
         for (v in seq(V)) {
           validRows[[v]] <- which(id %in% unique(id)[id.split[[v]]])
@@ -501,11 +501,11 @@
     }
     else {
       if (is.null(id)) {
-        validRows <- split(1:N, rep(1:V, length = N))
+        validRows <- split(1:N, rep(1:V, length.out = N))
       }
       else {
         n.id <- length(unique(id))
-        id.split <- split(1:n.id, rep(1:V, length = n.id))
+        id.split <- split(1:n.id, rep(1:V, length.out = n.id))
         validRows <- vector("list", V)
         for (v in seq(V)) {
           validRows[[v]] <- which(id %in% unique(id)[id.split[[v]]])
@@ -521,8 +521,8 @@
       if (is.null(id)) {
         event.0 <- which(event == 0)
         event.1 <- which(event == 1)
-        rows.0 <- split(sample(event.0), rep(1:V, length = length(event.0)))
-        rows.1 <- split(sample(event.1), rep(1:V, length = length(event.1)))
+        rows.0 <- split(sample(event.0), rep(1:V, length.out = length(event.0)))
+        rows.1 <- split(sample(event.1), rep(1:V, length.out = length(event.1)))
         validRows <- vector("list", length = V)
         names(validRows) <- paste(seq(V))
         for (vv in seq(V)) {
@@ -1173,7 +1173,7 @@
 
 #' Minimize weighted squared error directly over the probability simplex
 #' @noRd
-.simplex_least_squares <- function(preds, outcome, weights, tol, maxit) {
+.simplex_least_squares_legacy <- function(preds, outcome, weights, tol, maxit) {
   weight_sum <- sum(weights)
   if (!is.finite(weight_sum) || weight_sum <= 0) {
     stop("Observation weights must have a positive finite sum.")
@@ -1287,7 +1287,7 @@
                              event.inclusive = TRUE, ipcw.floor = 1e-4,
                              ipcw.cap = 100, prob.eps = 1e-10,
                              optimizer.tol = 1e-8,
-                             optimizer.maxit = 10000L) {
+                             optimizer.maxit = 10000L, .legacy.squared = FALSE) {
   if (!method %in% c("brier", "entropy", "logloss")) {
     stop("Unknown method: ", method, ". Use 'brier', 'entropy', or 'logloss'.")
   }
@@ -1314,7 +1314,8 @@
   if (k_clean == 1L && method != "logloss") {
     final_w <- 1
   } else if (method == "brier") {
-    fit <- .simplex_least_squares(
+    squared_solver <- if (.legacy.squared) .simplex_least_squares_legacy else .simplex_least_squares
+    fit <- squared_solver(
       preds_clean, pseudo_outcome, obsWeights, optimizer.tol, optimizer.maxit
     )
     final_w <- fit$weights
@@ -1471,7 +1472,8 @@
       ipcw.floor = control$ipcw.floor, ipcw.cap = control$ipcw.cap,
       prob.eps = control$logloss.eps,
       optimizer.tol = control$optimizer.tol,
-      optimizer.maxit = control$optimizer.maxit
+      optimizer.maxit = control$optimizer.maxit,
+      .legacy.squared = identical(metalearner, "logloss")
     )
   }
 

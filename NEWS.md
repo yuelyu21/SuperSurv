@@ -1,3 +1,19 @@
+# SuperSurv 0.1.11
+
+* Squared-loss fitting now uses a centered direct simplex solver, keeping
+  ensemble weights nonnegative and summing to one. Its three stages are an
+  active-set solve, a restart at the best single candidate if needed, and
+  pairwise weight transfers as a final fallback. Returned solutions are checked
+  against the original weighted squared-loss objective; exhausted rescue
+  raises an error instead of reporting false convergence.
+* Candidates with exactly identical validation predictions share their combined
+  weight equally. Near-duplicate candidates remain separate. This policy does
+  not imply that duplicate validation columns give identical future predictions.
+* Backward compatibility: squared-loss weights and predictions may change on
+  flat or previously nonconverged fits. Log-loss optimization is unchanged.
+  Public function signatures and exports are unchanged; no new dependencies
+  or weight-stability diagnostics are added.
+
 # SuperSurv 0.1.10
 
 Changes since the previous CRAN release, 0.1.9.
